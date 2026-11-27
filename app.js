@@ -2,6 +2,13 @@
 
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbz1l_aMFoI6UyxQDz6i1mP2PuFLLXXbGOdgEoRGGhBOpCU3JcaiNm4oJkTvj9T6M2pjJg/exec';
 const HUMAN_MODELS_BASE = './models/';
+const REQUIRED_HUMAN_MODELS = [
+  'blazeface.json',
+  'facemesh.json',
+  'faceres.json',
+  'antispoof.json',
+  'liveness.json'
+];
 
 const video = document.getElementById('video');
 const statusEl = document.getElementById('status');
@@ -424,12 +431,36 @@ async function loadBackendConfig() {
   }
 }
 
+async function verifyLocalModelFiles() {
+  const checks = await Promise.all(
+    REQUIRED_HUMAN_MODELS.map(async (fileName) => {
+      const url = `${HUMAN_MODELS_BASE}${fileName}`;
+      try {
+        const res = await fetchWithTimeout(url, { method: 'GET', cache: 'no-cache' }, 8000);
+        if (!res.ok) {
+          return `${fileName} (HTTP ${res.status})`;
+        }
+        return null;
+      } catch (err) {
+        return `${fileName} (${err.name === 'AbortError' ? 'Timeout' : err.message})`;
+      }
+    })
+  );
+
+  const missing = checks.filter(Boolean);
+  if (missing.length > 0) {
+    throw new Error(`Missing or unreachable model file(s) in ${HUMAN_MODELS_BASE}: ${missing.join(', ')}`);
+  }
+}
+
 async function loadHumanModels() {
   try {
     const HumanCtor = window.Human?.Human || window.Human;
     if (!HumanCtor) {
-      throw new Error('@vladmandic/human failed to load from CDN');
+      throw new Error('@vladmandic/human failed to load from ./lib/human.js');
     }
+
+    await verifyLocalModelFiles();
 
     const baseConfig = {
       modelBasePath: HUMAN_MODELS_BASE,

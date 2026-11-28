@@ -35,10 +35,14 @@ let map = null;
 let userMarker = null;
 let isBusy = false;
 
-// Calibrated anti-spoof & recognition thresholds for mobile/webcam feeds
-const MIN_ANTISPOOF_SCORE = 0.50;
-const MIN_LIVENESS_SCORE = 0.35;
-const MIN_SIMILARITY_SCORE = 0.55;
+// Reusable offscreen canvas for center-oval cropping during recognition
+let ovalCropCanvas = null;
+let ovalCropCtx = null;
+
+// Calibrated anti-spoof & recognition thresholds (relaxed for indoor lighting)
+const MIN_ANTISPOOF_SCORE = 0.45;
+const MIN_LIVENESS_SCORE = 0.30;
+const MIN_SIMILARITY_SCORE = 0.50;
 const USER_ID_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 
 const I18N = {
@@ -470,7 +474,7 @@ async function loadHumanModels() {
       filter: { enabled: true, equalization: true },
       face: {
         enabled: true,
-        detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.45 },
+        detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.40 },
         mesh: { enabled: true },
         iris: { enabled: false },
         description: { enabled: true },
@@ -527,7 +531,73 @@ function buildUserDescriptors() {
     }));
 }
 
-// Multi-frame Human detection + anti-spoofing + temporal liveness check
+// Crop the full video stream to the center oval guide on an offscreen canvas
+function extractOvalCropCanvas() {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+
+  // Map the visible #faceGuide oval box onto raw video pixels (accounting for object-fit: cover)
+  const videoRect = video.getBoundingClientRect();
+  const ovalEl = faceGuide?.querySelector('.oval-ring, .face-oval, .oval') || faceGuide;
+  const ovalRect = ovalEl && !faceGuide.classList.contains('hidden')
+    ? ovalEl.getBoundingClientRect()
+    : null;
+
+  let sx, sy, sw, sh;
+
+  if (ovalRect && videoRect.width > 0 && videoRect.height > 0 && ovalRect.width > 20 && ovalRect.height > 20) {
+    const scale = Math.max(videoRect.width / vw, videoRect.height / vh);
+    const renderedW = vw * scale;
+    const renderedH = vh * scale;
+    const offsetX = (renderedW - videoRect.width) / 2;
+    const offsetY = (renderedH - videoRect.height) / 2;
+
+    // Add 12% padding around the oval guide so chin/forehead edges aren't clipped
+    const padX = ovalRect.width * 0.12;
+    const padY = ovalRect.height * 0.12;
+
+    const relLeft = (ovalRect.left - videoRect.left) - padX + offsetX;
+    const relTop = (ovalRect.top - videoRect.top) - padY + offsetY;
+    const relW = ovalRect.width + padX * 2;
+    const relH = ovalRect.height + padY * 2;
+
+    sx = Math.max(0, Math.floor(relLeft / scale));
+    sy = Math.max(0, Math.floor(relTop / scale));
+    sw = Math.min(vw - sx, Math.ceil(relW / scale));
+    sh = Math.min(vh - sy, Math.ceil(relH / scale));
+  } else {
+    // Fallback centered portrait oval (58% width x 78% height)
+    sw = Math.round(vw * 0.58);
+    sh = Math.round(vh * 0.78);
+    sx = Math.round((vw - sw) / 2);
+    sy = Math.round((vh - sh) / 2);
+  }
+
+  if (!ovalCropCanvas) {
+    ovalCropCanvas = document.createElement('canvas');
+    ovalCropCtx = ovalCropCanvas.getContext('2d', { alpha: false, willReadFrequently: false });
+  }
+
+  if (ovalCropCanvas.width !== sw || ovalCropCanvas.height !== sh) {
+    ovalCropCanvas.width = sw;
+    ovalCropCanvas.height = sh;
+  }
+
+  // Neutral dark fill outside the oval mask so background faces/clutter are excluded
+  ovalCropCtx.fillStyle = '#111827';
+  ovalCropCtx.fillRect(0, 0, sw, sh);
+
+  ovalCropCtx.save();
+  ovalCropCtx.beginPath();
+  ovalCropCtx.ellipse(sw / 2, sh / 2, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+  ovalCropCtx.clip();
+  ovalCropCtx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+  ovalCropCtx.restore();
+
+  return ovalCropCanvas;
+}
+
+// Fast 3-frame Human detection on center-oval crop with early exit
 async function analyzeLiveFace() {
   if (!human || !video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
     return { ok: false, reason: 'no_face' };
@@ -537,17 +607,27 @@ async function analyzeLiveFace() {
   let maxLive = 0;
   let maxReal = 0;
 
-  // Sample 5 consecutive frames (~80ms apart) so temporal liveness & anti-spoofing stabilize
-  for (let i = 0; i < 5; i++) {
-    const result = await human.detect(video);
+  const MAX_FRAMES = 3;
+  const FRAME_DELAY_MS = 45;
+
+  for (let i = 0; i < MAX_FRAMES; i++) {
+    const croppedFrame = extractOvalCropCanvas();
+    const result = await human.detect(croppedFrame);
     const face = result?.face?.[0];
+
     if (face && face.embedding && face.embedding.length > 0) {
       bestFace = face;
       if (typeof face.live === 'number') maxLive = Math.max(maxLive, face.live);
       if (typeof face.real === 'number') maxReal = Math.max(maxReal, face.real);
+
+      // Early exit once at least 2 frames have stabilized and both checks pass
+      if (i >= 1 && maxReal >= MIN_ANTISPOOF_SCORE && maxLive >= MIN_LIVENESS_SCORE) {
+        break;
+      }
     }
-    if (i < 4) {
-      await new Promise(resolve => setTimeout(resolve, 80));
+
+    if (i < MAX_FRAMES - 1) {
+      await new Promise(resolve => setTimeout(resolve, FRAME_DELAY_MS));
     }
   }
 

@@ -39,10 +39,10 @@ let isBusy = false;
 let ovalCropCanvas = null;
 let ovalCropCtx = null;
 
-// Calibrated anti-spoof & recognition thresholds (relaxed for indoor lighting)
+// Calibrated thresholds for indoor lighting & glasses on/off tolerance
 const MIN_ANTISPOOF_SCORE = 0.45;
 const MIN_LIVENESS_SCORE = 0.30;
-const MIN_SIMILARITY_SCORE = 0.50;
+const MIN_SIMILARITY_SCORE = 0.44;
 const USER_ID_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 
 const I18N = {
@@ -123,7 +123,7 @@ const I18N = {
     noFaceAttMsg: (type) => `We could not detect your face, so your ${type === 'CLOCK IN' ? 'check-in' : 'check-out'} was not recorded. Center your face inside the oval and try again.`,
     attNotRecordedEyebrow: (type) => `${type} NOT RECORDED`,
     unrecognizedTitle: 'Face not recognized',
-    unrecognizedMsg: (type, scorePct) => `Your face did not match a registered profile${scorePct !== undefined ? ` (best match: ${scorePct}%)` : ''}. Your ${type === 'CLOCK IN' ? 'check-in' : 'check-out'} was not recorded. Please ensure good lighting or re-register your face.`,
+    unrecognizedMsg: (type, scorePct) => `Your face did not match a registered profile${scorePct !== undefined ? ` (best match: ${scorePct}%)` : ''}. Your ${type === 'CLOCK IN' ? 'check-in' : 'check-out'} was not recorded. Avoid strong glare on glasses or re-register your face.`,
     attSuccessTitle: (isIn) => isIn ? 'Check-in successful!' : 'Check-out successful!',
     attSuccessDefault: (isIn) => isIn ? 'Your arrival has been recorded successfully.' : 'Your departure has been recorded successfully.',
     attSuccessEyebrow: (isIn) => isIn ? 'ATTENDANCE RECORDED' : 'DEPARTURE RECORDED',
@@ -208,7 +208,7 @@ const I18N = {
     noFaceAttMsg: (type) => `Wajah tidak terdeteksi sehingga ${type === 'CLOCK IN' ? 'absen masuk' : 'absen pulang'} tidak tercatat. Posisikan wajah di tengah bingkai oval dan coba lagi.`,
     attNotRecordedEyebrow: (type) => `${type === 'CLOCK IN' ? 'ABSEN MASUK' : 'ABSEN PULANG'} TIDAK TERCATAT`,
     unrecognizedTitle: 'Wajah tidak dikenali',
-    unrecognizedMsg: (type, scorePct) => `Wajah Anda tidak cocok dengan profil terdaftar${scorePct !== undefined ? ` (kemiripan tertinggi: ${scorePct}%)` : ''} sehingga ${type === 'CLOCK IN' ? 'absen masuk' : 'absen pulang'} tidak tercatat. Pastikan cahaya terang atau daftar ulang wajah Anda.`,
+    unrecognizedMsg: (type, scorePct) => `Wajah Anda tidak cocok dengan profil terdaftar${scorePct !== undefined ? ` (kemiripan tertinggi: ${scorePct}%)` : ''} sehingga ${type === 'CLOCK IN' ? 'absen masuk' : 'absen pulang'} tidak tercatat. Hindari pantulan cahaya pada kacamata atau daftar ulang wajah Anda.`,
     attSuccessTitle: (isIn) => isIn ? 'Absen masuk berhasil!' : 'Absen pulang berhasil!',
     attSuccessDefault: (isIn) => isIn ? 'Kehadiran Anda telah berhasil dicatat.' : 'Kepulangan Anda telah berhasil dicatat.',
     attSuccessEyebrow: (isIn) => isIn ? 'KEHADIRAN TERCATAT' : 'KEPULANGAN TERCATAT',
@@ -531,12 +531,38 @@ function buildUserDescriptors() {
     }));
 }
 
+// L2-normalize and average multiple face embeddings for stable registration
+function averageEmbeddings(embeddings) {
+  if (!embeddings || embeddings.length === 0) return [];
+  if (embeddings.length === 1) return embeddings[0];
+
+  const dim = embeddings[0].length;
+  const sum = new Float64Array(dim);
+
+  for (const vec of embeddings) {
+    if (!vec || vec.length !== dim) continue;
+    let norm = 0;
+    for (let i = 0; i < dim; i++) norm += vec[i] * vec[i];
+    norm = Math.sqrt(norm) || 1;
+    for (let i = 0; i < dim; i++) sum[i] += vec[i] / norm;
+  }
+
+  let outNorm = 0;
+  for (let i = 0; i < dim; i++) outNorm += sum[i] * sum[i];
+  outNorm = Math.sqrt(outNorm) || 1;
+
+  const avg = new Array(dim);
+  for (let i = 0; i < dim; i++) {
+    avg[i] = Number((sum[i] / outNorm).toFixed(6));
+  }
+  return avg;
+}
+
 // Crop the full video stream to the center oval guide on an offscreen canvas
 function extractOvalCropCanvas() {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
 
-  // Map the visible #faceGuide oval box onto raw video pixels (accounting for object-fit: cover)
   const videoRect = video.getBoundingClientRect();
   const ovalEl = faceGuide?.querySelector('.oval-ring, .face-oval, .oval') || faceGuide;
   const ovalRect = ovalEl && !faceGuide.classList.contains('hidden')
@@ -552,9 +578,9 @@ function extractOvalCropCanvas() {
     const offsetX = (renderedW - videoRect.width) / 2;
     const offsetY = (renderedH - videoRect.height) / 2;
 
-    // Add 12% padding around the oval guide so chin/forehead edges aren't clipped
-    const padX = ovalRect.width * 0.12;
-    const padY = ovalRect.height * 0.12;
+    // 14% padding around the oval guide keeps glasses temples/ears & forehead intact
+    const padX = ovalRect.width * 0.14;
+    const padY = ovalRect.height * 0.14;
 
     const relLeft = (ovalRect.left - videoRect.left) - padX + offsetX;
     const relTop = (ovalRect.top - videoRect.top) - padY + offsetY;
@@ -566,9 +592,8 @@ function extractOvalCropCanvas() {
     sw = Math.min(vw - sx, Math.ceil(relW / scale));
     sh = Math.min(vh - sy, Math.ceil(relH / scale));
   } else {
-    // Fallback centered portrait oval (58% width x 78% height)
-    sw = Math.round(vw * 0.58);
-    sh = Math.round(vh * 0.78);
+    sw = Math.round(vw * 0.60);
+    sh = Math.round(vh * 0.80);
     sx = Math.round((vw - sw) / 2);
     sy = Math.round((vh - sh) / 2);
   }
@@ -583,8 +608,8 @@ function extractOvalCropCanvas() {
     ovalCropCanvas.height = sh;
   }
 
-  // Neutral dark fill outside the oval mask so background faces/clutter are excluded
-  ovalCropCtx.fillStyle = '#111827';
+  // Mid-gray fill avoids histogram equalization skew on glasses lens reflections
+  ovalCropCtx.fillStyle = '#808080';
   ovalCropCtx.fillRect(0, 0, sw, sh);
 
   ovalCropCtx.save();
@@ -597,8 +622,9 @@ function extractOvalCropCanvas() {
   return ovalCropCanvas;
 }
 
-// Fast 3-frame Human detection on center-oval crop with early exit
-async function analyzeLiveFace() {
+// Fast 3-frame Human detection on center-oval crop
+// collectAllSamples = true during registration to average 3 embeddings
+async function analyzeLiveFace({ collectAllSamples = false } = {}) {
   if (!human || !video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
     return { ok: false, reason: 'no_face' };
   }
@@ -606,6 +632,7 @@ async function analyzeLiveFace() {
   let bestFace = null;
   let maxLive = 0;
   let maxReal = 0;
+  const collectedEmbeddings = [];
 
   const MAX_FRAMES = 3;
   const FRAME_DELAY_MS = 45;
@@ -620,8 +647,13 @@ async function analyzeLiveFace() {
       if (typeof face.live === 'number') maxLive = Math.max(maxLive, face.live);
       if (typeof face.real === 'number') maxReal = Math.max(maxReal, face.real);
 
-      // Early exit once at least 2 frames have stabilized and both checks pass
-      if (i >= 1 && maxReal >= MIN_ANTISPOOF_SCORE && maxLive >= MIN_LIVENESS_SCORE) {
+      const vec = Array.from(face.embedding).map(Number);
+      if (vec.length && vec.every(Number.isFinite)) {
+        collectedEmbeddings.push(vec);
+      }
+
+      // Early exit during attendance once 2 frames pass liveness & anti-spoof
+      if (!collectAllSamples && i >= 1 && maxReal >= MIN_ANTISPOOF_SCORE && maxLive >= MIN_LIVENESS_SCORE) {
         break;
       }
     }
@@ -631,7 +663,7 @@ async function analyzeLiveFace() {
     }
   }
 
-  if (!bestFace) {
+  if (!bestFace || collectedEmbeddings.length === 0) {
     return { ok: false, reason: 'no_face' };
   }
 
@@ -644,10 +676,9 @@ async function analyzeLiveFace() {
     };
   }
 
-  const embedding = Array.from(bestFace.embedding).map(Number);
-  if (!embedding.length || !embedding.every(Number.isFinite)) {
-    return { ok: false, reason: 'no_face' };
-  }
+  const embedding = collectAllSamples
+    ? averageEmbeddings(collectedEmbeddings)
+    : collectedEmbeddings[collectedEmbeddings.length - 1];
 
   return {
     ok: true,
@@ -657,7 +688,7 @@ async function analyzeLiveFace() {
   };
 }
 
-// Fallback cosine similarity if human.match.find signature differs across CDN builds
+// Fallback cosine similarity if human.match.find signature differs across builds
 function findBestMatch(queryEmbedding, candidates) {
   if (human?.match?.find) {
     try {
@@ -1004,7 +1035,7 @@ async function postToGAS(payload) {
   return res.json();
 }
 
-// 6. Register New Face Profile (with Liveness & Anti-Spoofing)
+// 6. Register New Face Profile (averages 3 frames for glasses/lighting resilience)
 async function handleRegister() {
   if (isBusy) return;
 
@@ -1024,7 +1055,7 @@ async function handleRegister() {
   statusEl.textContent = t('statusScanningReg');
 
   try {
-    const scan = await analyzeLiveFace();
+    const scan = await analyzeLiveFace({ collectAllSamples: true });
 
     if (!scan.ok) {
       if (scan.reason === 'spoof') {
@@ -1129,7 +1160,7 @@ async function handleAttendance(type) {
   statusEl.textContent = t('statusVerifying');
 
   try {
-    const scan = await analyzeLiveFace();
+    const scan = await analyzeLiveFace({ collectAllSamples: false });
 
     if (!scan.ok) {
       if (scan.reason === 'spoof') {

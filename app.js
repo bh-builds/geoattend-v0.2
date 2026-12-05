@@ -40,10 +40,10 @@ let isBusy = false;
 let ovalCropCanvas = null;
 let ovalCropCtx = null;
 
-// Calibrated thresholds for indoor lighting & glasses on/off tolerance
-const MIN_ANTISPOOF_SCORE = 0.45;
-const MIN_LIVENESS_SCORE = 0.30;
-const MIN_SIMILARITY_SCORE = 0.44;
+// Relaxed thresholds for faster indoor scanning & glasses on/off tolerance
+const MIN_ANTISPOOF_SCORE = 0.38;
+const MIN_LIVENESS_SCORE = 0.22;
+const MIN_SIMILARITY_SCORE = 0.40;
 const USER_ID_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 
 const I18N = {
@@ -521,6 +521,27 @@ async function verifyLocalModelFiles() {
   }
 }
 
+async function warmupHumanEngine() {
+  if (!human) return;
+  try {
+    if (typeof human.warmup === 'function') {
+      await human.warmup();
+      return;
+    }
+    const dummy = document.createElement('canvas');
+    dummy.width = 160;
+    dummy.height = 160;
+    const dctx = dummy.getContext('2d', { alpha: false });
+    if (dctx) {
+      dctx.fillStyle = '#808080';
+      dctx.fillRect(0, 0, 160, 160);
+    }
+    await human.detect(dummy);
+  } catch (_) {
+    // Non-fatal warmup failure; first live scan will initialize shaders normally
+  }
+}
+
 async function loadHumanModels() {
   try {
     const HumanCtor = window.Human?.Human || window.Human;
@@ -538,7 +559,7 @@ async function loadHumanModels() {
       filter: { enabled: true, equalization: true },
       face: {
         enabled: true,
-        detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.40 },
+        detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.35 },
         mesh: { enabled: true },
         iris: { enabled: false },
         description: { enabled: true },
@@ -560,6 +581,8 @@ async function loadHumanModels() {
       human = new HumanCtor({ ...baseConfig, backend: 'cpu' });
       await human.load();
     }
+
+    await warmupHumanEngine();
 
     modelsReady = true;
     aiBadge.querySelector('.pill-text').textContent = t('aiReady');
@@ -686,8 +709,8 @@ function extractOvalCropCanvas() {
   return ovalCropCanvas;
 }
 
-// Fast 3-frame Human detection on center-oval crop
-// collectAllSamples = true during registration to average 3 embeddings
+// Fast 2-frame Human detection on center-oval crop
+// Single-frame immediate exit on attendance; 2-frame averaged sample on registration
 async function analyzeLiveFace({ collectAllSamples = false } = {}) {
   if (!human || !video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
     return { ok: false, reason: 'no_face' };
@@ -698,8 +721,8 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
   let maxReal = 0;
   const collectedEmbeddings = [];
 
-  const MAX_FRAMES = 3;
-  const FRAME_DELAY_MS = 45;
+  const MAX_FRAMES = 2;
+  const FRAME_DELAY_MS = 20;
 
   for (let i = 0; i < MAX_FRAMES; i++) {
     const croppedFrame = extractOvalCropCanvas();
@@ -716,8 +739,8 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
         collectedEmbeddings.push(vec);
       }
 
-      // Early exit during attendance once 2 frames pass liveness & anti-spoof
-      if (!collectAllSamples && i >= 1 && maxReal >= MIN_ANTISPOOF_SCORE && maxLive >= MIN_LIVENESS_SCORE) {
+      // Immediate 1-frame exit during attendance when liveness & anti-spoof pass
+      if (!collectAllSamples && maxReal >= MIN_ANTISPOOF_SCORE && maxLive >= MIN_LIVENESS_SCORE) {
         break;
       }
     }
@@ -1099,7 +1122,7 @@ async function postToGAS(payload) {
   return res.json();
 }
 
-// 6. Register New Face Profile (averages 3 frames for glasses/lighting resilience)
+// 6. Register New Face Profile (averages 2 frames for glasses/lighting resilience)
 async function handleRegister() {
   if (isBusy) return;
 

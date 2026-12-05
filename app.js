@@ -9,6 +9,7 @@ const REQUIRED_HUMAN_MODELS = [
   'antispoof.json',
   'liveness.json'
 ];
+const THEME_STORAGE_KEY = 'geoattend_theme';
 
 const video = document.getElementById('video');
 const statusEl = document.getElementById('status');
@@ -237,6 +238,64 @@ function sanitizeText(value, maxLen = 100) {
   return String(value ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
 }
 
+// Theme Switcher (Light / Dark mode persisted in localStorage)
+function applyTheme(mode) {
+  const isDark = mode === 'dark';
+  document.documentElement.classList.toggle('dark', isDark);
+  const lightBtn = document.getElementById('themeLightBtn');
+  const darkBtn = document.getElementById('themeDarkBtn');
+  if (lightBtn) lightBtn.classList.toggle('is-active', !isDark);
+  if (darkBtn) darkBtn.classList.toggle('is-active', isDark);
+}
+
+function initTheme() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY);
+  } catch (_) {}
+
+  const prefersDark =
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(saved ? saved : prefersDark ? 'dark' : 'light');
+
+  const lightBtn = document.getElementById('themeLightBtn');
+  const darkBtn = document.getElementById('themeDarkBtn');
+
+  if (lightBtn) {
+    lightBtn.addEventListener('click', () => {
+      try { localStorage.setItem(THEME_STORAGE_KEY, 'light'); } catch (_) {}
+      applyTheme('light');
+    });
+  }
+  if (darkBtn) {
+    darkBtn.addEventListener('click', () => {
+      try { localStorage.setItem(THEME_STORAGE_KEY, 'dark'); } catch (_) {}
+      applyTheme('dark');
+    });
+  }
+}
+
+function formatCurrentDateId(date = new Date()) {
+  return date.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+}
+
+function renderLocationSubtitle() {
+  const subtitleEl = document.getElementById('locationSubtitle');
+  if (!subtitleEl) return;
+
+  const todayLabel = formatCurrentDateId();
+  if (appConfig) {
+    const modeLabel = appConfig.restrict ? 'Strict Geofence' : 'Open Location';
+    subtitleEl.textContent = `${todayLabel} • ${appConfig.locationName} • ${modeLabel}`;
+  } else {
+    subtitleEl.innerHTML = `<span class="dot-pulse"></span> ${escapeHtml(todayLabel)} • ${escapeHtml(t('connectingVenue'))}`;
+  }
+}
+
 const FLAG_ASSETS = {
   en: 'data:image/webp;base64,UklGRlwEAABXRUJQVlA4WAoAAAAQAAAAHwAAHwAAQUxQSPQAAAABgFtbe9vmA/5OmsChzbHiRvQ84gAOncI0zmGGHCsA/D9H+P/tBSKCgdtGipplOuw8At8IAiy2k8tX1dfLSbsISECNCOzs3bLC7f4OECsSDEeZ7It+SUtP5tEQUskrx2RWVtBMHq9BfuTmhom/knjXfEsRy/fMNJB5u4SIIIOzr2xLZwMJgs6aycQOEtZLUau0lPWAQ3tNZh5i7olql/Jpbpc9HfRsZ1o8Kjq9pnqkvH6jkzf+O/6Of8nUfZD/u/i/q/+/8P9Xgo7JXncQ/3+NiKVbZlu+X0b87qtbm69umorx1o5MvlyBuH39N3GhHlfGlrgCVlA4IEIDAACQEwCdASogACAAAQAcJbACdMoRwN6rwhm23c/JA+gH7N+VX+A7QH2Z+pX5mfqA8wH6N/5brAfir7gH6m9YB6AH6W9ZP+zn7k/AL/Fv7J/6sFF2s/QPxA5CvJcvgPyA9Gv6rUDrTF7m87P9V/Jn+q+/l/W+U38Y/s/+29wb+Tfzn/Wf1X91PiO6if9Szzi+xZUEgyWJrJeUxY/Xpw0kjDJd45+x4ngA/shciOqzsujp7dKQ34IyupV14mdj75wJeOXAUr2uF7KjvtswtM6mAYGwoR00bl/5FMLDFtFNae+MJnos8ycFa52F1QO8Jx83dWmd/OyuP17+p420D2XQhh/tM/eEWI/7Z3COvmjDVeE3h+K6LtM0/I141j9c4q/V4KT9ZTLB5LjcHGBhOHZb1nnRsr4fgc7s7ATV6jcd9+dNnm/7rZP+C/lUDjUakXtgIi65y2S9zwXWt7tw70yfzVa1So9lkF1Y5chuOgB24hxdEw4lTroMNJCWBrITupHsVX8Ugrjsww1wJcUfKz6hcU/w8if8mBeDheeGfSbbar6OWKnTr/racWLHESZg//uevwKQn1BQCX/xEa/rjMOKJO9YmFH80bhwlLhY46HwHE3dZ/8mvYqNRibPyhsW1OplpcP6G2HhQMul/IPa+zlRDyG+dWbUnSn0r+74YR1IjoAe/0V/9IuNbdaAMdfxt/Qa5VufxnTvQRyXnPmYsilJs58NSYNrv7379F/0I1Dwtv7t1d4Sdor1pKvbirS4FvsscaUs3vp26wQBCkn4jbw2modL1d9ph9oT/F4futjDGCtjf/QK4hB0iP9k8wcG2k0MmSxCav3m9BxtQuQKhgIymCw00vrKH7v+lX7J9Y9Egtdkj6iHcAVqoX+Sh8eiv6gd/8U3jd1eJQWnbmHPLvzAQt08vxLtvKxVJG47ULirsW7VneGMZBo0zYE395TFCzv2/Ly2W7QNlvCgCWqI+gkWVWiYdcIJ1rAEPvx0aQwBv2tZZ5w7ggkNFL6Fj6+vV88YcmrOomvfCmIM1M0EMNSgUMjtx+y//jPJl8d0fKnH2HMvQLgqz+dWdzsc/kzcbEevpI2geAQvqseifmK3ZH3kSc9wAAA=',
   id: 'data:image/webp;base64,UklGRuABAABXRUJQVlA4WAoAAAAQAAAAHwAAHwAAQUxQSO8AAAABgF1bm+rkG1nJo+HdQIpBSrg8B8px78KtAIcKMvefD53M10FEMHDbSFGzTIedR+AvEeiMxqd3T093p+NRB4go4jzmmhsWuNmcg3cFeWDjhWRr+QdrSb5sAL6Q+7tkMhawRO4O4P/lpQumzCnkxIulP8n53iUnrGDCq97vhoCD31yX9hEQsPqba9Mqgpv5NKuV2eeMQ8PEahIbdB+z1cvyY3eFmQKZy9tsFbXcOqcpMp4/qJ2HJ1VPz7L0jr5EP0j/Lvp31f8L/b/S/0sE7Ev/teaLy553sq/++3Knypd9eNnXSlxoCnFhSlw5qYgrAABWUDggygAAAHAGAJ0BKiAAIAA+RRqJRCKhoRv0ACgERLUAUf1APwAWoBlAH7O+iAChgGNYrKQ0pmSyrHZ2CFKDWv15UAD+9CX4n0MkeVP+7vtP/i+SrhlndCJldWuv/8ThznP8rhVegHF8Wr84i/MvP+ZVk7pCDRu6zWZAJ9pSO2c79foqveD44pjYLD9StWa0fz//i581/nnFr+zT0wZC+nn/1qlzSbEcwui0t4I8rbYS+Y9YRdXf1VMFjq/SznmwjEXOsew/YoH5lfd6NtYAAAA='
@@ -282,6 +341,8 @@ function applyLanguage() {
   } else {
     gpsBadge.querySelector('.pill-text').textContent = t('gpsWaiting');
   }
+
+  renderLocationSubtitle();
 
   if (appConfig) {
     document.getElementById('radiusTag').textContent = t('radiusTag', appConfig.allowedRadius);
@@ -361,8 +422,11 @@ window.addEventListener('pagehide', () => {
   }
 });
 
-// 3. Initialize Backend Config & @vladmandic/human AI Models
+// 3. Initialize Theme, Backend Config & @vladmandic/human AI Models
+initTheme();
+
 window.addEventListener('load', () => {
+  initTheme();
   applyLanguage();
   loadBackendConfig();
   loadHumanModels();
@@ -414,8 +478,7 @@ async function loadBackendConfig() {
     };
 
     document.getElementById('eventTitle').textContent = appConfig.eventName;
-    document.getElementById('locationSubtitle').textContent =
-      `${appConfig.locationName} • ${appConfig.restrict ? 'Strict Geofence' : 'Open Location'}`;
+    renderLocationSubtitle();
     document.getElementById('radiusTag').textContent = t('radiusTag', appConfig.allowedRadius);
     document.getElementById('versionInfo').textContent =
       `GeoAttend • Human AI ${sanitizeText(initRes.version || 'v2', 24)}`;
@@ -428,7 +491,8 @@ async function loadBackendConfig() {
     statusEl.textContent = t('statusConfigLoaded');
   } catch (err) {
     document.getElementById('eventTitle').textContent = t('statusConnFailed');
-    document.getElementById('locationSubtitle').textContent = t('statusConnFailedSub');
+    document.getElementById('locationSubtitle').textContent =
+      `${formatCurrentDateId()} • ${t('statusConnFailedSub')}`;
     statusEl.textContent = err.name === 'AbortError'
       ? t('statusTimeout')
       : `API Error: ${err.message}`;
@@ -564,7 +628,7 @@ function extractOvalCropCanvas() {
   const vh = video.videoHeight;
 
   const videoRect = video.getBoundingClientRect();
-  const ovalEl = faceGuide?.querySelector('.oval-ring, .face-oval, .oval') || faceGuide;
+  const ovalEl = faceGuide?.querySelector('.oval-ring, .face-oval, .oval, .oval-frame') || faceGuide;
   const ovalRect = ovalEl && !faceGuide.classList.contains('hidden')
     ? ovalEl.getBoundingClientRect()
     : null;
@@ -784,8 +848,8 @@ function initMap(cfg) {
 
   L.circle([cfg.latitude, cfg.longitude], {
     radius: cfg.allowedRadius,
-    color: '#0d9488',
-    fillColor: '#14b8a6',
+    color: '#007376',
+    fillColor: '#43B178',
     fillOpacity: 0.18,
     weight: 2
   }).addTo(map);
@@ -1005,7 +1069,7 @@ function updateGpsStatus() {
         radius: 6,
         color: '#ffffff',
         weight: 2,
-        fillColor: '#e11d48',
+        fillColor: '#dc2626',
         fillOpacity: 1
       }).addTo(map).bindPopup('Your Location');
     } else {

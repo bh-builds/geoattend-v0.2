@@ -1,6 +1,115 @@
-/* ==========================================================================
-   GeoAttend-HKN62 Biometric App Styles (Aligned with style_2.css Design System)
-   ========================================================================== */
+:root {
+  --brand-teal: #007376;
+  --brand-teal-hover: #005d60;
+  --brand-mint: #16AF97;
+  --brand-emerald: #43B178;
+  --brand-cyan: #06B3BC;
+  --brand-amber: #E4872D;
+
+  --primary: #007376;
+  --primary-hover: #005d60;
+  --primary-text: #007376;
+  --primary-light: rgba(0, 115, 118, 0.08);
+  --primary-light-hover: rgba(0, 115, 118, 0.14);
+  --primary-border: rgba(0, 115, 118, 0.24);
+  --focus-ring: rgba(0, 115, 118, 0.18);
+
+  --emerald-bg: rgba(67, 177, 120, 0.12);
+  --emerald-border: rgba(67, 177, 120, 0.30);
+  --emerald-text: #1f7a4c;
+
+  --amber-bg: #fffbeb;
+  --amber-header: #fef3c7;
+  --amber-hover: #fef3c7;
+  --amber-border: #fcd34d;
+  --amber-text: #b45309;
+
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #b91c1c;
+
+  --bg: #f7fafb;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-hover: #f1f5f9;
+  --surface-zebra: #fafcfd;
+  --header-glass: rgba(255, 255, 255, 0.95);
+  --table-header-bg: #f8fafc;
+  --table-group-bg: #eef7f7;
+  --table-total-group-bg: #eef9f2;
+  --table-total-col-bg: #f8fafc;
+  --table-footer-bg: #e2e8f0;
+  --input-bg: #ffffff;
+
+  --text-main: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --text-faint: #cbd5e1;
+
+  --border: rgba(226, 232, 240, 0.92);
+  --border-strong: #cbd5e1;
+  --sticky-divider: #cbd5e1;
+
+  --checkbox-diameter: 18px;
+  --checkbox-border-radius: 5px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html.dark {
+  --primary: #007376;
+  --primary-hover: #06B3BC;
+  --primary-text: #06B3BC;
+  --primary-light: rgba(6, 179, 188, 0.12);
+  --primary-light-hover: rgba(6, 179, 188, 0.20);
+  --primary-border: rgba(6, 179, 188, 0.30);
+  --focus-ring: rgba(6, 179, 188, 0.24);
+
+  --emerald-bg: rgba(67, 177, 120, 0.14);
+  --emerald-border: rgba(67, 177, 120, 0.32);
+  --emerald-text: #43B178;
+
+  --amber-bg: rgba(228, 135, 45, 0.08);
+  --amber-header: rgba(228, 135, 45, 0.16);
+  --amber-hover: rgba(228, 135, 45, 0.15);
+  --amber-border: rgba(228, 135, 45, 0.35);
+  --amber-text: #fbbf24;
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(248, 113, 113, 0.32);
+  --danger-text: #fca5a5;
+
+  --bg: #020617;
+  --surface: #0f172a;
+  --surface-subtle: #1e293b;
+  --surface-hover: #1e293b;
+  --surface-zebra: #131c31;
+  --header-glass: rgba(15, 23, 42, 0.95);
+  --table-header-bg: #1e293b;
+  --table-group-bg: #0f2b2e;
+  --table-total-group-bg: #112a22;
+  --table-total-col-bg: #162033;
+  --table-footer-bg: #1e293b;
+  --input-bg: #0f172a;
+
+  --text-main: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-faint: #475569;
+
+  --border: #1e293b;
+  --border-strong: #334155;
+  --sticky-divider: #334155;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -8,6 +117,65 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* Segmented Sun / Moon Theme Toggle */
+.theme-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  flex-shrink: 0;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+  color: var(--text-main);
+}
+
+.theme-toggle-btn.is-active {
+  background: var(--surface);
+  color: var(--primary-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .theme-toggle-btn.is-active {
+  background: #334155;
+  color: var(--brand-cyan);
+}
+
+/* ==========================================================================
+   GeoAttend-HKN62 Biometric App Styles
+   ========================================================================== */
 body.biometric-page {
   font-family: var(--font-sans);
   font-size: 13px;
@@ -369,7 +537,7 @@ video {
   background: rgba(6, 179, 188, 0.14);
 }
 
-/* Status Bar (Scoped so it doesn't collide with style_2.css #status) */
+/* Status Bar */
 #status.status-bar {
   display: none;
   padding: 10px 12px;
@@ -764,4 +932,3 @@ html.dark .result-dialog {
     transition: none;
   }
 }
-

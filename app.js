@@ -40,10 +40,10 @@ let isBusy = false;
 let ovalCropCanvas = null;
 let ovalCropCtx = null;
 
-// Relaxed thresholds for faster indoor scanning & glasses on/off tolerance
-const MIN_ANTISPOOF_SCORE = 0.38;
-const MIN_LIVENESS_SCORE = 0.22;
-const MIN_SIMILARITY_SCORE = 0.40;
+// Balanced biometric thresholds: strong anti-spoofing + glasses on/off invariance
+const MIN_ANTISPOOF_SCORE = 0.50;
+const MIN_LIVENESS_SCORE = 0.35;
+const MIN_SIMILARITY_SCORE = 0.41;
 const USER_ID_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 
 const I18N = {
@@ -478,6 +478,7 @@ async function loadBackendConfig() {
     };
 
     document.getElementById('eventTitle').textContent = appConfig.eventName;
+    document.title = `${appConfig.eventName} • GeoAttend`;
     renderLocationSubtitle();
     document.getElementById('radiusTag').textContent = t('radiusTag', appConfig.allowedRadius);
     document.getElementById('versionInfo').textContent =
@@ -555,11 +556,18 @@ async function loadHumanModels() {
       modelBasePath: HUMAN_MODELS_BASE,
       async: true,
       warmup: 'none',
-      cacheSensitivity: 0,
+      cacheSensitivity: 0.75,
       filter: { enabled: true, equalization: true },
       face: {
         enabled: true,
-        detector: { enabled: true, rotation: true, maxDetected: 1, minConfidence: 0.35 },
+        detector: {
+          enabled: true,
+          rotation: true,
+          maxDetected: 1,
+          minConfidence: 0.36,
+          iouThreshold: 0.25,
+          return: false
+        },
         mesh: { enabled: true },
         iris: { enabled: false },
         description: { enabled: true },
@@ -618,7 +626,7 @@ function buildUserDescriptors() {
     }));
 }
 
-// L2-normalize and average multiple face embeddings for stable registration
+// L2-normalize and average multiple face embeddings for glasses on/off resilience
 function averageEmbeddings(embeddings) {
   if (!embeddings || embeddings.length === 0) return [];
   if (embeddings.length === 1) return embeddings[0];
@@ -665,9 +673,9 @@ function extractOvalCropCanvas() {
     const offsetX = (renderedW - videoRect.width) / 2;
     const offsetY = (renderedH - videoRect.height) / 2;
 
-    // 14% padding around the oval guide keeps glasses temples/ears & forehead intact
-    const padX = ovalRect.width * 0.14;
-    const padY = ovalRect.height * 0.14;
+    // 16% padding around the oval guide keeps glasses temples/ears & forehead intact
+    const padX = ovalRect.width * 0.16;
+    const padY = ovalRect.height * 0.16;
 
     const relLeft = (ovalRect.left - videoRect.left) - padX + offsetX;
     const relTop = (ovalRect.top - videoRect.top) - padY + offsetY;
@@ -679,8 +687,8 @@ function extractOvalCropCanvas() {
     sw = Math.min(vw - sx, Math.ceil(relW / scale));
     sh = Math.min(vh - sy, Math.ceil(relH / scale));
   } else {
-    sw = Math.round(vw * 0.60);
-    sh = Math.round(vh * 0.80);
+    sw = Math.round(vw * 0.62);
+    sh = Math.round(vh * 0.82);
     sx = Math.round((vw - sw) / 2);
     sy = Math.round((vh - sh) / 2);
   }
@@ -695,7 +703,7 @@ function extractOvalCropCanvas() {
     ovalCropCanvas.height = sh;
   }
 
-  // Mid-gray fill avoids histogram equalization skew on glasses lens reflections
+  // Neutral mid-gray fill prevents histogram equalization skew on glasses lens glare
   ovalCropCtx.fillStyle = '#808080';
   ovalCropCtx.fillRect(0, 0, sw, sh);
 
@@ -709,20 +717,23 @@ function extractOvalCropCanvas() {
   return ovalCropCanvas;
 }
 
-// Fast 2-frame Human detection on center-oval crop
-// Single-frame immediate exit on attendance; 2-frame averaged sample on registration
+// Fast multi-frame Human detection on center-oval crop:
+// - Attendance: 2-frame cross-check (15ms gap) ensures strict liveness/anti-spoofing without lag
+// - Registration: 3-frame L2-averaged prototype for strong glasses on/off generalization
 async function analyzeLiveFace({ collectAllSamples = false } = {}) {
   if (!human || !video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
     return { ok: false, reason: 'no_face' };
   }
 
-  let bestFace = null;
+  let bestScore = -1;
+  let bestEmbedding = null;
   let maxLive = 0;
   let maxReal = 0;
+  let passedLivenessFrames = 0;
   const collectedEmbeddings = [];
 
-  const MAX_FRAMES = 2;
-  const FRAME_DELAY_MS = 20;
+  const MAX_FRAMES = collectAllSamples ? 3 : 2;
+  const FRAME_DELAY_MS = 15;
 
   for (let i = 0; i < MAX_FRAMES; i++) {
     const croppedFrame = extractOvalCropCanvas();
@@ -730,18 +741,25 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
     const face = result?.face?.[0];
 
     if (face && face.embedding && face.embedding.length > 0) {
-      bestFace = face;
-      if (typeof face.live === 'number') maxLive = Math.max(maxLive, face.live);
-      if (typeof face.real === 'number') maxReal = Math.max(maxReal, face.real);
+      const liveScore = typeof face.live === 'number' ? face.live : 0;
+      const realScore = typeof face.real === 'number' ? face.real : 0;
+      const detScore = typeof face.faceScore === 'number' ? face.faceScore : (face.score || 0);
+
+      maxLive = Math.max(maxLive, liveScore);
+      maxReal = Math.max(maxReal, realScore);
+
+      if (realScore >= MIN_ANTISPOOF_SCORE && liveScore >= MIN_LIVENESS_SCORE) {
+        passedLivenessFrames++;
+      }
 
       const vec = Array.from(face.embedding).map(Number);
       if (vec.length && vec.every(Number.isFinite)) {
         collectedEmbeddings.push(vec);
-      }
-
-      // Immediate 1-frame exit during attendance when liveness & anti-spoof pass
-      if (!collectAllSamples && maxReal >= MIN_ANTISPOOF_SCORE && maxLive >= MIN_LIVENESS_SCORE) {
-        break;
+        const frameQuality = detScore + realScore * 0.5 + liveScore * 0.5;
+        if (frameQuality > bestScore) {
+          bestScore = frameQuality;
+          bestEmbedding = vec;
+        }
       }
     }
 
@@ -750,11 +768,16 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
     }
   }
 
-  if (!bestFace || collectedEmbeddings.length === 0) {
+  if (!bestEmbedding || collectedEmbeddings.length === 0) {
     return { ok: false, reason: 'no_face' };
   }
 
-  if (maxReal < MIN_ANTISPOOF_SCORE || maxLive < MIN_LIVENESS_SCORE) {
+  // Require both threshold pass and consistent live-frame verification
+  if (
+    maxReal < MIN_ANTISPOOF_SCORE ||
+    maxLive < MIN_LIVENESS_SCORE ||
+    passedLivenessFrames === 0
+  ) {
     return {
       ok: false,
       reason: 'spoof',
@@ -765,7 +788,7 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
 
   const embedding = collectAllSamples
     ? averageEmbeddings(collectedEmbeddings)
-    : collectedEmbeddings[collectedEmbeddings.length - 1];
+    : bestEmbedding;
 
   return {
     ok: true,
@@ -775,7 +798,7 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
   };
 }
 
-// Fallback cosine similarity if human.match.find signature differs across builds
+// Cosine similarity matcher (with human.match.find fast path + safe fallback)
 function findBestMatch(queryEmbedding, candidates) {
   if (human?.match?.find) {
     try {
@@ -1122,7 +1145,7 @@ async function postToGAS(payload) {
   return res.json();
 }
 
-// 6. Register New Face Profile (averages 2 frames for glasses/lighting resilience)
+// 6. Register New Face Profile (averages 3 frames for glasses/lighting resilience)
 async function handleRegister() {
   if (isBusy) return;
 

@@ -135,6 +135,22 @@
 
     <!-- Panel 1: Attendance Actions -->
     <section id="panel-attendance" class="tab-panel active">
+      <div class="input-group attendance-user-group">
+        <label for="attUserSearch" data-i18n="labelSelectUserAtt">Select User (Optional)</label>
+        <div class="searchable-select" id="attUserDropdown" data-mode="attendance">
+          <div class="ss-control">
+            <input type="text" id="attUserSearch" class="ss-input" data-i18n-placeholder="placeholderSearchUser" placeholder="Search name or NIP..." autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="attUserList">
+            <button type="button" class="ss-clear" id="attUserClear" aria-label="Clear selection" hidden>&times;</button>
+            <span class="ss-chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </span>
+          </div>
+          <input type="hidden" id="attUserSelect" value="">
+          <ul class="ss-menu" id="attUserList" role="listbox" hidden></ul>
+        </div>
+      </div>
       <div class="action-grid">
         <button type="button" id="btnClockIn" class="btn btn-emerald" disabled>
           <span class="btn-title" data-i18n="btnClockInTitle">Clock In</span>
@@ -152,15 +168,18 @@
       <div class="form-stack">
         <div class="input-group">
           <label for="regUserSelect" data-i18n="labelSelectUser">Select Registered User</label>
-          <div class="select-wrapper">
-            <select id="regUserSelect" class="styled-select" aria-label="Select Registered User">
-              <option value="" data-i18n="optSelectUser">-- Choose user from database --</option>
-            </select>
-            <span class="select-chevron" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="6 9 12 15 18 9"></polyline>
-              </svg>
-            </span>
+          <div class="searchable-select" id="regUserDropdown" data-mode="register">
+            <div class="ss-control">
+              <input type="text" id="regUserSearch" class="ss-input" data-i18n-placeholder="placeholderSearchUserReg" placeholder="Search name, NIP, or add new..." autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="regUserList">
+              <button type="button" class="ss-clear" id="regUserClear" aria-label="Clear selection" hidden>&times;</button>
+              <span class="ss-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </div>
+            <input type="hidden" id="regUserSelect" value="">
+            <ul class="ss-menu" id="regUserList" role="listbox" hidden></ul>
           </div>
         </div>
         <div class="input-group">

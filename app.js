@@ -75,7 +75,12 @@ const I18N = {
     btnClockOutTitle: 'Clock Out',
     btnClockOutSub: 'Departure',
     labelSelectUser: 'Select User (from database)',
+    labelSelectUserAtt: 'Select User (Optional)',
     optSelectUser: '-- Choose user or type manually --',
+    optAddNewUser: '+ Add new',
+    placeholderSearchUser: 'Search name or NIP...',
+    placeholderSearchUserReg: 'Search name, NIP, or add new...',
+    ssNoResults: 'No matching users found',
     labelId: 'NIP / Participant ID',
     placeholderId: 'e.g. 198109042009121001',
     labelName: 'Full Name',
@@ -162,7 +167,12 @@ const I18N = {
     btnClockOutTitle: 'Absen Pulang',
     btnClockOutSub: 'Pulang',
     labelSelectUser: 'Pilih Pengguna (dari database)',
+    labelSelectUserAtt: 'Pilih Pengguna (Opsional)',
     optSelectUser: '-- Pilih pengguna atau ketik manual --',
+    optAddNewUser: '+ Tambah baru',
+    placeholderSearchUser: 'Cari nama atau NIP...',
+    placeholderSearchUserReg: 'Cari nama, NIP, atau tambah baru...',
+    ssNoResults: 'Pengguna tidak ditemukan',
     labelId: 'NIP / ID Peserta',
     placeholderId: 'contoh: 198109042009121001',
     labelName: 'Nama Lengkap',
@@ -613,19 +623,10 @@ async function loadHumanModels() {
 }
 
 
-function populateUsersDropdown() {
-  const selectEl = document.getElementById('regUserSelect');
-  if (!selectEl) return;
+const ADD_NEW_VALUE = '__ADD_NEW__';
+let sortedUsersList = [];
 
-  const previousVal = selectEl.value;
-  selectEl.innerHTML = '';
-
-  const placeholderOpt = document.createElement('option');
-  placeholderOpt.value = '';
-  placeholderOpt.textContent = t('optSelectUser');
-  selectEl.appendChild(placeholderOpt);
-
-  // Deduplicate and sort users from sheet 'users' by name
+function getSortedUniqueUsers() {
   const uniqueMap = new Map();
   rawUsersCache.forEach(u => {
     if (!u) return;
@@ -636,38 +637,234 @@ function populateUsersDropdown() {
       uniqueMap.set(id, { userId: id, name: name || id });
     }
   });
-
-  const sortedUsers = Array.from(uniqueMap.values()).sort((a, b) =>
+  return Array.from(uniqueMap.values()).sort((a, b) =>
     a.name.localeCompare(b.name, 'id', { sensitivity: 'base' })
   );
-
-  sortedUsers.forEach(u => {
-    const opt = document.createElement('option');
-    opt.value = u.userId;
-    opt.dataset.name = u.name;
-    opt.textContent = u.name ? `${u.name} (${u.userId})` : u.userId;
-    selectEl.appendChild(opt);
-  });
-
-  if (previousVal && uniqueMap.has(previousVal)) {
-    selectEl.value = previousVal;
-  }
 }
 
-const regUserSelectEl = document.getElementById('regUserSelect');
-if (regUserSelectEl) {
-  regUserSelectEl.addEventListener('change', () => {
-    const selectedOpt = regUserSelectEl.options[regUserSelectEl.selectedIndex];
+function createSearchableDropdown({ containerId, inputId, hiddenId, listId, clearId, includeAddNew, onSelect }) {
+  const container = document.getElementById(containerId);
+  const input = document.getElementById(inputId);
+  const hidden = document.getElementById(hiddenId);
+  const list = document.getElementById(listId);
+  const clearBtn = document.getElementById(clearId);
+  if (!container || !input || !hidden || !list) return null;
+
+  let isOpen = false;
+  let activeIndex = -1;
+
+  function updateClearBtn() {
+    if (clearBtn) clearBtn.hidden = !(input.value || hidden.value);
+  }
+
+  function close() {
+    isOpen = false;
+    activeIndex = -1;
+    list.hidden = true;
+    container.classList.remove('is-open');
+    input.setAttribute('aria-expanded', 'false');
+  }
+
+  function render(filterText = '') {
+    const q = (filterText || '').trim().toLowerCase();
+    list.innerHTML = '';
+
+    const items = [];
+    if (includeAddNew) {
+      items.push({ type: 'add', userId: ADD_NEW_VALUE, name: t('optAddNewUser') });
+    }
+
+    const filtered = sortedUsersList.filter(u => {
+      if (!q) return true;
+      return u.name.toLowerCase().includes(q) || u.userId.toLowerCase().includes(q);
+    });
+
+    filtered.forEach(u => items.push({ type: 'user', ...u }));
+
+    if (!items.length || (includeAddNew && filtered.length === 0 && q.length > 0)) {
+      // Always keep '+ Add new' at the top in register mode
+      if (includeAddNew && items.length === 1) {
+        const addEl = document.createElement('li');
+        addEl.className = 'ss-option ss-option-add';
+        addEl.setAttribute('role', 'option');
+        addEl.dataset.value = ADD_NEW_VALUE;
+        addEl.textContent = t('optAddNewUser');
+        addEl.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          selectItem(items[0]);
+        });
+        list.appendChild(addEl);
+      }
+      const emptyEl = document.createElement('li');
+      emptyEl.className = 'ss-empty';
+      emptyEl.textContent = t('ssNoResults');
+      list.appendChild(emptyEl);
+      activeIndex = -1;
+      return;
+    }
+
+    items.forEach((item, idx) => {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      if (item.type === 'add') {
+        li.className = 'ss-option ss-option-add';
+        li.dataset.value = ADD_NEW_VALUE;
+        li.textContent = item.name;
+      } else {
+        li.className = 'ss-option';
+        if (hidden.value === item.userId) li.classList.add('is-selected');
+        li.dataset.value = item.userId;
+        li.dataset.name = item.name;
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'ss-option-name';
+        nameSpan.textContent = item.name;
+        const idSpan = document.createElement('span');
+        idSpan.className = 'ss-option-id';
+        idSpan.textContent = item.userId;
+        li.appendChild(nameSpan);
+        li.appendChild(idSpan);
+      }
+      li.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        selectItem(item);
+      });
+      if (idx === activeIndex) li.classList.add('is-active');
+      list.appendChild(li);
+    });
+  }
+
+  function open() {
+    isOpen = true;
+    list.hidden = false;
+    container.classList.add('is-open');
+    input.setAttribute('aria-expanded', 'true');
+    render(input.value);
+  }
+
+  function selectItem(item) {
+    if (item.type === 'add') {
+      hidden.value = '';
+      input.value = '';
+      updateClearBtn();
+      close();
+      if (typeof onSelect === 'function') onSelect(null, true);
+      return;
+    }
+    hidden.value = item.userId;
+    input.value = item.name ? `${item.name} (${item.userId})` : item.userId;
+    updateClearBtn();
+    close();
+    if (typeof onSelect === 'function') onSelect(item, false);
+  }
+
+  function clear() {
+    hidden.value = '';
+    input.value = '';
+    updateClearBtn();
+    if (typeof onSelect === 'function') onSelect(null, false);
+  }
+
+  input.addEventListener('focus', () => open());
+  input.addEventListener('click', () => { if (!isOpen) open(); });
+  input.addEventListener('input', () => {
+    hidden.value = '';
+    updateClearBtn();
+    if (!isOpen) open();
+    else render(input.value);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (!isOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      open();
+      return;
+    }
+    const opts = list.querySelectorAll('.ss-option');
+    if (e.key === 'ArrowDown' && opts.length) {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle('is-active', i === activeIndex));
+      opts[activeIndex].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp' && opts.length) {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + opts.length) % opts.length;
+      opts.forEach((o, i) => o.classList.toggle('is-active', i === activeIndex));
+      opts[activeIndex].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && isOpen && activeIndex >= 0 && opts[activeIndex]) {
+      e.preventDefault();
+      const val = opts[activeIndex].dataset.value;
+      if (val === ADD_NEW_VALUE) {
+        selectItem({ type: 'add', userId: ADD_NEW_VALUE, name: t('optAddNewUser') });
+      } else {
+        selectItem({ type: 'user', userId: val, name: opts[activeIndex].dataset.name || val });
+      }
+    } else if (e.key === 'Escape') {
+      close();
+    }
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clear();
+      input.focus();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!container.contains(e.target)) close();
+  });
+
+  return {
+    refresh() {
+      if (isOpen) render(input.value);
+      updateClearBtn();
+    },
+    clear
+  };
+}
+
+const attUserDropdownCtrl = createSearchableDropdown({
+  containerId: 'attUserDropdown',
+  inputId: 'attUserSearch',
+  hiddenId: 'attUserSelect',
+  listId: 'attUserList',
+  clearId: 'attUserClear',
+  includeAddNew: false,
+  onSelect: null
+});
+
+const regUserDropdownCtrl = createSearchableDropdown({
+  containerId: 'regUserDropdown',
+  inputId: 'regUserSearch',
+  hiddenId: 'regUserSelect',
+  listId: 'regUserList',
+  clearId: 'regUserClear',
+  includeAddNew: true,
+  onSelect: (user, isAddNew) => {
     const idInput = document.getElementById('regId');
     const nameInput = document.getElementById('regName');
-    if (regUserSelectEl.value && selectedOpt) {
-      if (idInput) idInput.value = regUserSelectEl.value;
-      if (nameInput) nameInput.value = selectedOpt.dataset.name || '';
+    if (isAddNew) {
+      if (idInput) {
+        idInput.value = '';
+        idInput.focus();
+      }
+      if (nameInput) nameInput.value = '';
+    } else if (user) {
+      if (idInput) idInput.value = user.userId;
+      if (nameInput) nameInput.value = user.name || '';
     } else {
       if (idInput) idInput.value = '';
       if (nameInput) nameInput.value = '';
     }
-  });
+  }
+});
+
+const regUserSelectEl = document.getElementById('regUserSelect');
+
+function populateUsersDropdown() {
+  sortedUsersList = getSortedUniqueUsers();
+  if (attUserDropdownCtrl) attUserDropdownCtrl.refresh();
+  if (regUserDropdownCtrl) regUserDropdownCtrl.refresh();
 }
 
 function buildUserDescriptors() {

@@ -1000,3 +1000,172 @@ html.dark .styled-select option {
   background: #1e293b;
   color: #f1f5f9;
 }
+
+/* Searchable Custom Dropdown */
+.attendance-user-group {
+  margin-bottom: 12px;
+}
+
+.searchable-select {
+  position: relative;
+  width: 100%;
+}
+
+.ss-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.ss-input {
+  width: 100%;
+  padding: 11px 60px 11px 13px;
+  border-radius: var(--radius-sm, 10px);
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--surface-alt, var(--surface, #ffffff));
+  color: var(--text, #0f172a);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  outline: none;
+}
+
+.ss-input:hover {
+  border-color: var(--teal, #007376);
+}
+
+.ss-input:focus {
+  border-color: var(--teal, #007376);
+  box-shadow: 0 0 0 3px rgba(0, 115, 118, 0.18);
+}
+
+.ss-clear {
+  position: absolute;
+  right: 34px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ss-clear:hover {
+  background: rgba(100, 116, 139, 0.15);
+  color: var(--text, #0f172a);
+}
+
+.ss-chevron {
+  position: absolute;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted, #64748b);
+  pointer-events: none;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.searchable-select.is-open .ss-chevron {
+  color: var(--teal, #007376);
+  transform: rotate(180deg);
+}
+
+.ss-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--radius-sm, 10px);
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--surface, #ffffff);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  z-index: 60;
+}
+
+.ss-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--text, #0f172a);
+  font-size: 13.5px;
+  transition: background-color 0.12s ease;
+}
+
+.ss-option:hover,
+.ss-option.is-active {
+  background: rgba(0, 115, 118, 0.1);
+}
+
+.ss-option.is-selected {
+  background: rgba(0, 115, 118, 0.16);
+  font-weight: 600;
+}
+
+.ss-option-add {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--teal, #007376);
+  font-weight: 700;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  border-radius: 7px 7px 0 0;
+  margin-bottom: 4px;
+  padding-bottom: 10px;
+}
+
+.ss-option-name {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ss-option-id {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  color: var(--text-muted, #64748b);
+}
+
+.ss-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted, #64748b);
+}
+
+body.theme-dark .ss-menu {
+  background: var(--surface, #1e293b);
+  border-color: var(--border, #334155);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+body.theme-dark .ss-option-add {
+  border-bottom-color: var(--border, #334155);
+}
+
+body.theme-dark .ss-option:hover,
+body.theme-dark .ss-option.is-active {
+  background: rgba(20, 184, 166, 0.18);
+}
+
+body.theme-dark .ss-option.is-selected {
+  background: rgba(20, 184, 166, 0.25);
+}

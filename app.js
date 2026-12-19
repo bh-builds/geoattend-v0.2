@@ -41,9 +41,9 @@ let ovalCropCanvas = null;
 let ovalCropCtx = null;
 
 // Balanced biometric thresholds: strong anti-spoofing + glasses on/off invariance
-const MIN_ANTISPOOF_SCORE = 0.50;
-const MIN_LIVENESS_SCORE = 0.35;
-const MIN_SIMILARITY_SCORE = 0.41;
+const MIN_ANTISPOOF_SCORE = 0.55;
+const MIN_LIVENESS_SCORE = 0.45;
+const MIN_SIMILARITY_SCORE = 0.58;
 const USER_ID_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 
 const I18N = {
@@ -577,7 +577,7 @@ async function loadHumanModels() {
       modelBasePath: HUMAN_MODELS_BASE,
       async: true,
       warmup: 'none',
-      cacheSensitivity: 0.75,
+      cacheSensitivity: 0,
       filter: { enabled: true, equalization: true },
       face: {
         enabled: true,
@@ -585,7 +585,7 @@ async function loadHumanModels() {
           enabled: true,
           rotation: true,
           maxDetected: 1,
-          minConfidence: 0.36,
+          minConfidence: 0.45,
           iouThreshold: 0.25,
           return: false
         },
@@ -1002,8 +1002,8 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
   let passedLivenessFrames = 0;
   const collectedEmbeddings = [];
 
-  const MAX_FRAMES = collectAllSamples ? 3 : 2;
-  const FRAME_DELAY_MS = 15;
+  const MAX_FRAMES = 3;
+  const FRAME_DELAY_MS = 80;
 
   for (let i = 0; i < MAX_FRAMES; i++) {
     const croppedFrame = extractOvalCropCanvas();
@@ -1056,9 +1056,7 @@ async function analyzeLiveFace({ collectAllSamples = false } = {}) {
     };
   }
 
-  const embedding = collectAllSamples
-    ? averageEmbeddings(collectedEmbeddings)
-    : bestEmbedding;
+  const embedding = averageEmbeddings(collectedEmbeddings);
 
   return {
     ok: true,

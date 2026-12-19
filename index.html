@@ -151,6 +151,19 @@
     <section id="panel-register" class="tab-panel">
       <div class="form-stack">
         <div class="input-group">
+          <label for="regUserSelect" data-i18n="labelSelectUser">Select Registered User</label>
+          <div class="select-wrapper">
+            <select id="regUserSelect" class="styled-select" aria-label="Select Registered User">
+              <option value="" data-i18n="optSelectUser">-- Choose user from database --</option>
+            </select>
+            <span class="select-chevron" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </span>
+          </div>
+        </div>
+        <div class="input-group">
           <label for="regId" data-i18n="labelId">NIP / Participant ID</label>
           <input type="text" id="regId" maxlength="40" pattern="[A-Za-z0-9._-]+" data-i18n-placeholder="placeholderId" placeholder="e.g. 198109042009121001" autocomplete="off">
         </div>

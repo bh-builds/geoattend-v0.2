@@ -74,6 +74,8 @@ const I18N = {
     btnClockInSub: 'Arrival',
     btnClockOutTitle: 'Clock Out',
     btnClockOutSub: 'Departure',
+    labelSelectUser: 'Select User (from database)',
+    optSelectUser: '-- Choose user or type manually --',
     labelId: 'NIP / Participant ID',
     placeholderId: 'e.g. 198109042009121001',
     labelName: 'Full Name',
@@ -159,6 +161,8 @@ const I18N = {
     btnClockInSub: 'Datang',
     btnClockOutTitle: 'Absen Pulang',
     btnClockOutSub: 'Pulang',
+    labelSelectUser: 'Pilih Pengguna (dari database)',
+    optSelectUser: '-- Pilih pengguna atau ketik manual --',
     labelId: 'NIP / ID Peserta',
     placeholderId: 'contoh: 198109042009121001',
     labelName: 'Nama Lengkap',
@@ -347,6 +351,7 @@ function applyLanguage() {
   if (appConfig) {
     document.getElementById('radiusTag').textContent = t('radiusTag', appConfig.allowedRadius);
   }
+  populateUsersDropdown();
 
   if (cameraReady && currentCoords) {
     statusEl.textContent = t('statusReady');
@@ -607,7 +612,66 @@ async function loadHumanModels() {
   }
 }
 
+
+function populateUsersDropdown() {
+  const selectEl = document.getElementById('regUserSelect');
+  if (!selectEl) return;
+
+  const previousVal = selectEl.value;
+  selectEl.innerHTML = '';
+
+  const placeholderOpt = document.createElement('option');
+  placeholderOpt.value = '';
+  placeholderOpt.textContent = t('optSelectUser');
+  selectEl.appendChild(placeholderOpt);
+
+  // Deduplicate and sort users from sheet 'users' by name
+  const uniqueMap = new Map();
+  rawUsersCache.forEach(u => {
+    if (!u) return;
+    const id = sanitizeText(u.userId, 40);
+    const name = sanitizeText(u.name, 100);
+    if (!id) return;
+    if (!uniqueMap.has(id)) {
+      uniqueMap.set(id, { userId: id, name: name || id });
+    }
+  });
+
+  const sortedUsers = Array.from(uniqueMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, 'id', { sensitivity: 'base' })
+  );
+
+  sortedUsers.forEach(u => {
+    const opt = document.createElement('option');
+    opt.value = u.userId;
+    opt.dataset.name = u.name;
+    opt.textContent = u.name ? `${u.name} (${u.userId})` : u.userId;
+    selectEl.appendChild(opt);
+  });
+
+  if (previousVal && uniqueMap.has(previousVal)) {
+    selectEl.value = previousVal;
+  }
+}
+
+const regUserSelectEl = document.getElementById('regUserSelect');
+if (regUserSelectEl) {
+  regUserSelectEl.addEventListener('change', () => {
+    const selectedOpt = regUserSelectEl.options[regUserSelectEl.selectedIndex];
+    const idInput = document.getElementById('regId');
+    const nameInput = document.getElementById('regName');
+    if (regUserSelectEl.value && selectedOpt) {
+      if (idInput) idInput.value = regUserSelectEl.value;
+      if (nameInput) nameInput.value = selectedOpt.dataset.name || '';
+    } else {
+      if (idInput) idInput.value = '';
+      if (nameInput) nameInput.value = '';
+    }
+  });
+}
+
 function buildUserDescriptors() {
+  populateUsersDropdown();
   if (!rawUsersCache.length) {
     registeredUsers = [];
     return;
@@ -1208,6 +1272,8 @@ async function handleRegister() {
       rawUsersCache.push({ userId, name, descriptor: scan.embedding });
       document.getElementById('regId').value = '';
       document.getElementById('regName').value = '';
+      if (regUserSelectEl) regUserSelectEl.value = '';
+      populateUsersDropdown();
 
       setButtonsLocked(false);
       document.querySelector('[data-tab="panel-attendance"]').click();

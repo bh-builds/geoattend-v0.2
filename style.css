@@ -1176,8 +1176,13 @@ html.dark .ss-input {
   color: var(--text-main, #f1f5f9);
 }
 
-html.dark .ss-option {
-  color: var(--text-main, #f1f5f9);
+html.dark .ss-option,
+html.dark .ss-option-name {
+  color: var(--text-main, #f1f5f9) !important;
+}
+
+html.dark .ss-option-add {
+  color: var(--primary-text, #06B3BC) !important;
 }
 
 html.dark .ss-option-id,

@@ -75,7 +75,10 @@ const I18N = {
     btnClockOutTitle: 'Clock Out',
     btnClockOutSub: 'Departure',
     labelSelectUser: 'Select User (from database)',
-    labelSelectUserAtt: 'Select User (Optional)',
+    labelSelectUserAtt: 'Select User (Required)',
+    selectUserRequiredTitle: 'Select your name first',
+    selectUserRequiredMsg: 'Please choose your name from the dropdown list before checking in or out.',
+    selectUserRequiredEyebrow: 'USER REQUIRED',
     optSelectUser: '-- Choose user or type manually --',
     optAddNewUser: '+ Add new',
     placeholderSearchUser: 'Search name or NIP...',
@@ -167,7 +170,10 @@ const I18N = {
     btnClockOutTitle: 'Absen Pulang',
     btnClockOutSub: 'Pulang',
     labelSelectUser: 'Pilih Pengguna (dari database)',
-    labelSelectUserAtt: 'Pilih Pengguna (Opsional)',
+    labelSelectUserAtt: 'Pilih Pengguna (Wajib)',
+    selectUserRequiredTitle: 'Pilih nama Anda terlebih dahulu',
+    selectUserRequiredMsg: 'Silakan pilih nama Anda dari daftar dropdown sebelum absen masuk atau pulang.',
+    selectUserRequiredEyebrow: 'PENGGUNA WAJIB DIPILIH',
     optSelectUser: '-- Pilih pengguna atau ketik manual --',
     optAddNewUser: '+ Tambah baru',
     placeholderSearchUser: 'Cari nama atau NIP...',
@@ -769,6 +775,7 @@ function createSearchableDropdown({ containerId, inputId, hiddenId, listId, clea
   input.addEventListener('input', () => {
     hidden.value = '';
     updateClearBtn();
+    if (typeof onSelect === 'function') onSelect(null, false);
     if (!isOpen) open();
     else render(input.value);
   });
@@ -830,7 +837,9 @@ const attUserDropdownCtrl = createSearchableDropdown({
   listId: 'attUserList',
   clearId: 'attUserClear',
   includeAddNew: false,
-  onSelect: null
+  onSelect: () => {
+    updateActionButtons();
+  }
 });
 
 const regUserDropdownCtrl = createSearchableDropdown({
@@ -1386,7 +1395,8 @@ function updateGpsStatus() {
 }
 
 function updateActionButtons() {
-  const ready = !isBusy && modelsReady && cameraReady && currentCoords !== null;
+  const attUserSelected = Boolean(document.getElementById('attUserSelect')?.value);
+  const ready = !isBusy && modelsReady && cameraReady && currentCoords !== null && attUserSelected;
   document.getElementById('btnClockIn').disabled = !ready;
   document.getElementById('btnClockOut').disabled = !ready;
   document.getElementById('btnRegister').disabled = !(!isBusy && modelsReady && cameraReady);
@@ -1512,6 +1522,15 @@ async function handleAttendance(type) {
   if (isBusy) return;
   if (type !== 'CLOCK IN' && type !== 'CLOCK OUT') return;
 
+  const selectedUserId = sanitizeText(document.getElementById('attUserSelect')?.value, 40);
+  if (!selectedUserId) {
+    return showResultPopup({
+      title: t('selectUserRequiredTitle'),
+      message: t('selectUserRequiredMsg'),
+      eyebrow: t('selectUserRequiredEyebrow'),
+      kind: 'error'
+    });
+  }
   if (!currentCoords) {
     return showResultPopup({
       title: t('gpsNotReadyTitle'),
@@ -1558,9 +1577,9 @@ async function handleAttendance(type) {
       return;
     }
 
-    // Filter stored embeddings matching current vector length (1024-D for Human FaceRes)
+    // Match strictly against the selected user's profile (1:1 verification)
     const compatibleUsers = registeredUsers.filter(
-      u => u.embedding.length === scan.embedding.length
+      u => u.userId === selectedUserId && u.embedding.length === scan.embedding.length
     );
 
     if (compatibleUsers.length === 0) {

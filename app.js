@@ -1,7 +1,7 @@
 'use strict';
 
 // Replace with your deployed Cloudflare Worker URL (e.g. https://geoattend-api.<subdomain>.workers.dev)
-const GAS_API_URL = 'https://bh-builds.workers.dev';
+const GAS_API_URL = 'https://geoattend-api.bh-builds.workers.dev';
 const HUMAN_MODELS_BASE = './models/';
 const REQUIRED_HUMAN_MODELS = [
   'blazeface.json',
